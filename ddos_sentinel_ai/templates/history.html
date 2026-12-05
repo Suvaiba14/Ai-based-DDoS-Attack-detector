@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block page_title %}Attack History{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1 text-white"><i class="bi bi-clock-history text-info me-2"></i>Detected Attack History (SQLite)</h2>
+    <p class="text-secondary small mb-0">Persistent log of DDoS detections across CSV uploads, live simulations, and manual inspections.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/api/reports/download/attacks" class="btn btn-outline-neon btn-sm">
+      <i class="bi bi-download me-1"></i> Export CSV
+    </a>
+    <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#clearHistoryModal">
+      <i class="bi bi-trash3 me-1"></i> Clear History
+    </button>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="soc-card mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label">Search (ID, IP, Protocol)</label>
+      <input type="text" id="filterSearch" class="form-control form-control-sm" placeholder="e.g. 45.155 or TCP" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Severity</label>
+      <select id="filterSeverity" class="form-select form-select-sm">
+        <option value="">All Severities</option>
+        <option value="LOW">LOW</option>
+        <option value="MEDIUM">MEDIUM</option>
+        <option value="HIGH">HIGH</option>
+        <option value="CRITICAL">CRITICAL</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Attack Type</label>
+      <select id="filterAttackType" class="form-select form-select-sm">
+        <option value="">All Types</option>
+        <option value="SYN Flood">SYN Flood</option>
+        <option value="UDP Flood">UDP Flood</option>
+        <option value="HTTP Flood">HTTP Flood</option>
+        <option value="Volumetric Flood">Volumetric Flood</option>
+        <option value="DDoS Anomaly">DDoS Anomaly</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Date From</label>
+      <input type="date" id="filterDateFrom" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Date To</label>
+      <input type="date" id="filterDateTo" class="form-control form-control-sm" />
+    </div>
+    <div class="col-md-1 d-grid">
+      <button id="applyFiltersBtn" class="btn btn-neon btn-sm">Filter</button>
+    </div>
+  </div>
+</div>
+
+<!-- History Table -->
+<div class="soc-card">
+  <div class="soc-card-header">
+    <h3 class="soc-card-title"><i class="bi bi-journal-text"></i> Attack Incident Log</h3>
+    <span class="badge-soc badge-info" id="historyCountBadge">{{ history | length }} Records</span>
+  </div>
+  <div class="table-responsive">
+    <table class="soc-table">
+      <thead>
+        <tr>
+          <th>Detection ID</th>
+          <th>Source IP</th>
+          <th>Protocol</th>
+          <th>Packet Rate</th>
+          <th>Attack Type</th>
+          <th>Severity</th>
+          <th>Detection Timestamp</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="historyTableBody">
+        {% for h in history %}
+        <tr>
+          <td class="mono text-info">{{ h.detection_code }}</td>
+          <td class="mono">{{ h.source_ip }}</td>
+          <td>{{ h.protocol }}</td>
+          <td class="mono">{{ h.packet_rate if h.packet_rate is not none else 'N/A' }} pps</td>
+          <td>{{ h.attack_type }}</td>
+          <td><span class="badge-soc badge-{{ h.severity|lower }}">{{ h.severity }}</span></td>
+          <td class="mono small text-secondary">{{ h.timestamp }}</td>
+          <td><span class="badge-soc badge-{{ h.status|lower }}">{{ h.status }}</span></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">No attack events found in SQLite.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal fade" id="clearHistoryModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#0f192d;border:1px solid rgba(239,68,68,0.4);color:#e2e8f0;">
+      <div class="modal-header border-secondary border-opacity-25">
+        <h5 class="modal-title text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Confirm Clear Attack History</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small text-secondary">
+        This will permanently delete all records from the SQLite <code>attack_history</code> table. Are you sure you want to proceed?
+      </div>
+      <div class="modal-footer border-secondary border-opacity-25">
+        <button type="button" class="btn btn-outline-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="confirmClearHistoryBtn" class="btn btn-danger btn-sm">Yes, Clear History</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  async function loadHistory() {
+    const params = new URLSearchParams({
+      search: document.getElementById('filterSearch').value,
+      severity: document.getElementById('filterSeverity').value,
+      attack_type: document.getElementById('filterAttackType').value,
+      date_from: document.getElementById('filterDateFrom').value,
+      date_to: document.getElementById('filterDateTo').value,
+    });
+    const res = await fetch('/api/history?' + params.toString());
+    const data = await res.json();
+    const body = document.getElementById('historyTableBody');
+    document.getElementById('historyCountBadge').textContent = `${data.count} Records`;
+
+    if (!data.history || data.history.length === 0) {
+      body.innerHTML = `<tr><td colspan="8" class="text-center text-secondary py-4">No matching attack events found.</td></tr>`;
+      return;
+    }
+    body.innerHTML = data.history.map(h => `
+      <tr>
+        <td class="mono text-info">${h.detection_code}</td>
+        <td class="mono">${h.source_ip}</td>
+        <td>${h.protocol}</td>
+        <td class="mono">${h.packet_rate !== null ? h.packet_rate + ' pps' : 'N/A'}</td>
+        <td>${h.attack_type}</td>
+        <td><span class="badge-soc badge-${h.severity.toLowerCase()}">${h.severity}</span></td>
+        <td class="mono small text-secondary">${h.timestamp}</td>
+        <td><span class="badge-soc badge-${h.status.toLowerCase()}">${h.status}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('applyFiltersBtn').addEventListener('click', loadHistory);
+  ['filterSearch', 'filterSeverity', 'filterAttackType', 'filterDateFrom', 'filterDateTo'].forEach(id => {
+    document.getElementById(id).addEventListener('change', loadHistory);
+  });
+  document.getElementById('filterSearch').addEventListener('keyup', (e) => {
+    if (e.key === 'Enter') loadHistory();
+  });
+
+  document.getElementById('confirmClearHistoryBtn').addEventListener('click', async () => {
+    const resp = await fetch('/api/history/clear', { method: 'POST' });
+    const data = await resp.json();
+    bootstrap.Modal.getInstance(document.getElementById('clearHistoryModal')).hide();
+    showToast(`Cleared ${data.deleted} records from attack history.`, 'warning');
+    await loadHistory();
+  });
+})();
+</script>
+{% endblock %}

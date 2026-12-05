@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1 text-white"><i class="bi bi-sliders text-info me-2"></i>SOC Thresholds &amp; System Settings</h2>
+    <p class="text-secondary small mb-0">Configure rule-based severity thresholds (distinct from ML binary classification) and simulation behavior.</p>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-speedometer"></i> Attack Severity Threshold Configuration</h3>
+      </div>
+      <form id="settingsForm" class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">LOW Severity Baseline (pps)</label>
+          <input type="number" step="10" class="form-control mono" id="low_pps" value="{{ settings.low_pps }}" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">MEDIUM Severity Threshold (pps)</label>
+          <input type="number" step="10" class="form-control mono" id="medium_pps" value="{{ settings.medium_pps }}" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">HIGH Severity Threshold (pps)</label>
+          <input type="number" step="50" class="form-control mono" id="high_pps" value="{{ settings.high_pps }}" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">CRITICAL Severity Threshold (pps)</label>
+          <input type="number" step="100" class="form-control mono" id="critical_pps" value="{{ settings.critical_pps }}" required />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Live Simulation Tick Interval (ms)</label>
+          <input type="number" min="800" max="10000" step="100" class="form-control mono" id="simulation_interval_ms" value="{{ settings.simulation_interval_ms }}" required />
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="auto_block_simulation" {% if settings.auto_block_simulation %}checked{% endif %} />
+            <label class="form-check-label small text-light" for="auto_block_simulation">
+              Auto-Simulate Block for HIGH/CRITICAL Attacks
+            </label>
+          </div>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2 mt-3">
+          <button type="submit" class="btn btn-neon">
+            <i class="bi bi-save me-1"></i> Save Settings to SQLite
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="soc-card mb-3">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-database-gear"></i> Dataset &amp; Model Maintenance</h3>
+      </div>
+      <p class="small text-secondary">
+        Current Dataset: <strong class="text-info">{{ metrics.get('dataset_file', 'sample_dataset.csv') }}</strong><br />
+        Type: {{ metrics.get('dataset_type', 'Synthetic Demonstration Dataset') }}
+      </p>
+      <p class="small text-secondary mb-3">
+        To train on official <strong>CIC-IDS2017</strong> or <strong>CIC-DDoS2019</strong> CSVs, upload a labeled CSV below or see <code>README.md</code>.
+      </p>
+      <form id="customTrainForm" class="d-flex flex-column gap-2">
+        <input type="file" id="customTrainFile" accept=".csv" class="form-control form-control-sm" />
+        <button type="submit" class="btn btn-outline-neon btn-sm">
+          <i class="bi bi-cpu me-1"></i> Train Models on Uploaded CSV
+        </button>
+      </form>
+    </div>
+
+    <div class="soc-card border-danger border-opacity-25">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title text-danger"><i class="bi bi-trash3"></i> Reset Telemetry Database</h3>
+      </div>
+      <p class="small text-secondary mb-3">Clears traffic records, detection batches, attack history, and simulated blocklists in SQLite.</p>
+      <button id="resetDbBtn" class="btn btn-outline-danger btn-sm">Reset All SQLite Telemetry</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      low_pps: parseFloat(document.getElementById('low_pps').value),
+      medium_pps: parseFloat(document.getElementById('medium_pps').value),
+      high_pps: parseFloat(document.getElementById('high_pps').value),
+      critical_pps: parseFloat(document.getElementById('critical_pps').value),
+      simulation_interval_ms: parseInt(document.getElementById('simulation_interval_ms').value, 10),
+      auto_block_simulation: document.getElementById('auto_block_simulation').checked,
+    };
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (json.status === 'ok') {
+      showToast('Settings saved to SQLite successfully.', 'success');
+    } else {
+      showToast(json.error || 'Failed to save settings.', 'error');
+    }
+  });
+
+  document.getElementById('customTrainForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fileInput = document.getElementById('customTrainFile');
+    if (!fileInput.files.length) {
+      showToast('Please select a labeled CSV file to train on.', 'warning');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    showToast('Training models on uploaded CSV...', 'info');
+    const res = await fetch('/api/performance/retrain', { method: 'POST', body: formData });
+    const json = await res.json();
+    if (json.status === 'ok') {
+      showToast(`Retrained successfully! Best model: ${json.metrics.best_model_name}`, 'success');
+    } else {
+      showToast(json.error || 'Training failed.', 'error');
+    }
+  });
+
+  document.getElementById('resetDbBtn').addEventListener('click', async () => {
+    if (!confirm('Reset all SQLite traffic records, attack history, and simulated blocklists?')) return;
+    const res = await fetch('/api/settings/reset-telemetry', { method: 'POST' });
+    const json = await res.json();
+    if (json.status === 'ok') {
+      showToast(json.message, 'warning');
+    }
+  });
+})();
+</script>
+{% endblock %}

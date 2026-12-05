@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block page_title %}Live Traffic Monitoring{% endblock %}
+
+{% block content %}
+<div class="sim-banner mb-4">
+  <div class="d-flex align-items-center gap-3">
+    <span class="badge-soc badge-warn"><i class="bi bi-broadcast-pin"></i> SIMULATION MODE</span>
+    <div class="small text-light">
+      Python generates synthetic normal and suspicious network flow samples for safe academic demonstration.
+      <strong>No real network packets or DDoS attacks are generated.</strong>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button id="startSimBtn" class="btn btn-success btn-sm fw-semibold px-3">
+      <i class="bi bi-play-fill me-1"></i> Start Simulation
+    </button>
+    <button id="stopSimBtn" class="btn btn-danger btn-sm fw-semibold px-3" disabled>
+      <i class="bi bi-stop-fill me-1"></i> Stop Simulation
+    </button>
+  </div>
+</div>
+
+<!-- Live KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card accent-blue">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Packets / Second (Batch Avg)</div>
+          <div class="kpi-value mono text-info" id="livePps">0.00</div>
+          <div class="kpi-sub">Total burst: <span id="liveTotalPps" class="mono">0</span> pps</div>
+        </div>
+        <div class="kpi-icon blue"><i class="bi bi-speedometer2"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card accent-orange">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Incoming Volume (Est.)</div>
+          <div class="kpi-value mono text-warning" id="liveVolume">0.00</div>
+          <div class="kpi-sub">Kilobytes / second (KB/s)</div>
+        </div>
+        <div class="kpi-icon orange"><i class="bi bi-hdd-rack"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card accent-green">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Normal Traffic (Session)</div>
+          <div class="kpi-value mono text-success" id="liveNormal">0</div>
+          <div class="kpi-sub">Verified safe flows</div>
+        </div>
+        <div class="kpi-icon green"><i class="bi bi-shield-check"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card accent-red">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Malicious Traffic (Session)</div>
+          <div class="kpi-value mono text-danger" id="liveMalicious">0</div>
+          <div class="kpi-sub">Status: <span id="simStatusLabel" class="fw-semibold">IDLE</span></div>
+        </div>
+        <div class="kpi-icon red"><i class="bi bi-bug-fill"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Real-time Graphs & Alerts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-activity"></i> Real-Time Traffic Rate &amp; Threat Telemetry (SIMULATION MODE)</h3>
+        <span class="badge-soc badge-info" id="simIntervalBadge">Interval: {{ settings.simulation_interval_ms }} ms</span>
+      </div>
+      <div id="liveTrafficChart" class="chart-box" style="min-height: 340px;"></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="soc-card h-100 d-flex flex-column">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-exclamation-triangle-fill text-danger"></i> Live Detection Alerts</h3>
+        <span class="badge-soc badge-warn">SIMULATED</span>
+      </div>
+      <div id="liveAlertsFeed" class="flex-grow-1 overflow-auto" style="max-height: 340px;">
+        <div class="text-secondary text-center py-5 small">
+          Click <strong>Start Simulation</strong> to stream live AI-analyzed network traffic alerts.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Packet Flow Stream -->
+<div class="soc-card">
+  <div class="soc-card-header">
+    <h3 class="soc-card-title"><i class="bi bi-list-ul"></i> Live Simulated Flow Inspection Stream</h3>
+    <span class="text-secondary small">Showing latest 24 inspected flows</span>
+  </div>
+  <div class="table-responsive">
+    <table class="soc-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Source IP</th>
+          <th>Destination IP</th>
+          <th>Protocol</th>
+          <th>Packet Rate</th>
+          <th>Flow Duration</th>
+          <th>Prediction</th>
+          <th>Confidence</th>
+          <th>Severity</th>
+          <th>Pattern</th>
+        </tr>
+      </thead>
+      <tbody id="liveStreamTable">
+        <tr>
+          <td colspan="10" class="text-center text-secondary py-4">Simulation is currently stopped.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.SIM_INTERVAL_MS = {{ settings.simulation_interval_ms }};
+  window.SIM_INITIAL_ACTIVE = {{ 'true' if sim_state.active else 'false' }};
+</script>
+<script src="{{ url_for('static', filename='js/monitoring.js') }}"></script>
+{% endblock %}

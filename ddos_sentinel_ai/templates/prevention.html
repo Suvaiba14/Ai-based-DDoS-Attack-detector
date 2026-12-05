@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block page_title %}Prevention Center{% endblock %}
+
+{% block content %}
+<div class="sim-banner mb-4">
+  <div class="d-flex align-items-center gap-3">
+    <span class="badge-soc badge-info"><i class="bi bi-shield-lock"></i> SIMULATED PREVENTION</span>
+    <div class="small text-light">
+      Application-level simulated IP mitigation stored in SQLite.
+      <strong>Does NOT modify the Windows Firewall, OS network rules, or live network interfaces.</strong>
+    </div>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card accent-red">
+      <div class="kpi-label">Total Simulated Blocked IPs</div>
+      <div class="kpi-value mono text-danger" id="prevBlockedCount">
+        {{ blocked_history | selectattr('status', 'equalto', 'BLOCKED') | map(attribute='ip_address') | unique | list | length }}
+      </div>
+      <div class="kpi-sub">Active entries in simulated blocklist</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card accent-orange">
+      <div class="kpi-label">Suspicious Source IPs</div>
+      <div class="kpi-value mono text-warning" id="prevSuspiciousCount">{{ suspicious_ips | length }}</div>
+      <div class="kpi-sub">Flagged by AI detection engine</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card accent-green">
+      <div class="kpi-label">Prevention Engine Status</div>
+      <div class="kpi-value fs-4 text-success mt-1">ACTIVE (SIMULATED)</div>
+      <div class="kpi-sub">Safe sandboxed mitigation mode</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Suspicious IPs Table -->
+  <div class="col-lg-8">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-exclamation-diamond-fill text-warning"></i> Suspicious IP Addresses</h3>
+        <span class="text-secondary small">Extracted from SQLite attack history</span>
+      </div>
+      <div class="table-responsive">
+        <table class="soc-table">
+          <thead>
+            <tr>
+              <th>Source IP</th>
+              <th>Attack Events</th>
+              <th>Max Rate</th>
+              <th>Highest Severity</th>
+              <th>Vectors</th>
+              <th>Action (Simulated)</th>
+            </tr>
+          </thead>
+          <tbody id="suspiciousIpsBody">
+            {% for ip in suspicious_ips %}
+            <tr>
+              <td class="mono fw-semibold">{{ ip.source_ip }}</td>
+              <td class="mono">{{ ip.attack_events }}</td>
+              <td class="mono">{{ ip.max_packet_rate | round(1) }} pps</td>
+              <td><span class="badge-soc badge-{{ ip.highest_severity|lower }}">{{ ip.highest_severity }}</span></td>
+              <td class="small">{{ ip.attack_types }}</td>
+              <td>
+                {% if ip.is_blocked %}
+                  <button class="btn btn-outline-success btn-sm unblock-ip-btn" data-ip="{{ ip.source_ip }}">
+                    <i class="bi bi-unlock me-1"></i> Simulate Unblock
+                  </button>
+                {% else %}
+                  <button class="btn btn-danger btn-sm block-ip-btn" data-ip="{{ ip.source_ip }}" data-sev="{{ ip.highest_severity }}" data-pps="{{ ip.max_packet_rate }}">
+                    <i class="bi bi-slash-circle me-1"></i> Simulate Block
+                  </button>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="text-center text-secondary py-4">No suspicious IP addresses logged yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Simulated Block Form -->
+  <div class="col-lg-4">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-plus-shield"></i> Manual Simulated Block</h3>
+      </div>
+      <form id="manualBlockForm" class="d-flex flex-column gap-3">
+        <div>
+          <label class="form-label">Target IP Address</label>
+          <input type="text" id="manualBlockIp" class="form-control mono" placeholder="e.g. 45.155.205.94" required />
+        </div>
+        <div>
+          <label class="form-label">Severity Classification</label>
+          <select id="manualBlockSev" class="form-select">
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Mitigation Reason</label>
+          <input type="text" id="manualBlockReason" class="form-control" value="Manual SOC Simulated Mitigation" />
+        </div>
+        <button type="submit" class="btn btn-danger">
+          <i class="bi bi-shield-slash me-1"></i> Simulate Block IP
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Blocked IP History -->
+<div class="soc-card">
+  <div class="soc-card-header">
+    <h3 class="soc-card-title"><i class="bi bi-list-check"></i> Simulated Blocked IP History</h3>
+  </div>
+  <div class="table-responsive">
+    <table class="soc-table">
+      <thead>
+        <tr>
+          <th>IP Address</th>
+          <th>Severity</th>
+          <th>Reason</th>
+          <th>Status</th>
+          <th>Blocked At</th>
+          <th>Unblocked At</th>
+          <th>Control</th>
+        </tr>
+      </thead>
+      <tbody id="blockedHistoryBody">
+        {% for b in blocked_history %}
+        <tr>
+          <td class="mono fw-semibold">{{ b.ip_address }}</td>
+          <td><span class="badge-soc badge-{{ b.severity|lower }}">{{ b.severity }}</span></td>
+          <td class="small">{{ b.reason }}</td>
+          <td><span class="badge-soc {% if b.status == 'BLOCKED' %}badge-blocked{% else %}badge-normal{% endif %}">{{ b.status }}</span></td>
+          <td class="mono small text-secondary">{{ b.blocked_at }}</td>
+          <td class="mono small text-secondary">{{ b.unblocked_at or '—' }}</td>
+          <td>
+            {% if b.status == 'BLOCKED' %}
+              <button class="btn btn-outline-success btn-sm unblock-ip-btn" data-ip="{{ b.ip_address }}">Unblock</button>
+            {% else %}
+              <span class="text-muted small">Released</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">No simulated IP blocks recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  async function refreshPrevention() {
+    const resp = await fetch('/api/prevention/status');
+    const data = await resp.json();
+    if (data.status !== 'ok') return;
+
+    document.getElementById('prevBlockedCount').textContent = data.active_blocked_count;
+    document.getElementById('prevSuspiciousCount').textContent = data.suspicious_ips.length;
+
+    const suspBody = document.getElementById('suspiciousIpsBody');
+    if (data.suspicious_ips.length === 0) {
+      suspBody.innerHTML = `<tr><td colspan="6" class="text-center text-secondary py-4">No suspicious IP addresses logged yet.</td></tr>`;
+    } else {
+      suspBody.innerHTML = data.suspicious_ips.map(ip => `
+        <tr>
+          <td class="mono fw-semibold">${ip.source_ip}</td>
+          <td class="mono">${ip.attack_events}</td>
+          <td class="mono">${Number(ip.max_packet_rate).toFixed(1)} pps</td>
+          <td><span class="badge-soc badge-${ip.highest_severity.toLowerCase()}">${ip.highest_severity}</span></td>
+          <td class="small">${ip.attack_types}</td>
+          <td>
+            ${ip.is_blocked
+              ? `<button class="btn btn-outline-success btn-sm unblock-ip-btn" data-ip="${ip.source_ip}"><i class="bi bi-unlock me-1"></i> Simulate Unblock</button>`
+              : `<button class="btn btn-danger btn-sm block-ip-btn" data-ip="${ip.source_ip}" data-sev="${ip.highest_severity}" data-pps="${ip.max_packet_rate}"><i class="bi bi-slash-circle me-1"></i> Simulate Block</button>`
+            }
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    const blkBody = document.getElementById('blockedHistoryBody');
+    if (data.blocked_history.length === 0) {
+      blkBody.innerHTML = `<tr><td colspan="7" class="text-center text-secondary py-4">No simulated IP blocks recorded yet.</td></tr>`;
+    } else {
+      blkBody.innerHTML = data.blocked_history.map(b => `
+        <tr>
+          <td class="mono fw-semibold">${b.ip_address}</td>
+          <td><span class="badge-soc badge-${b.severity.toLowerCase()}">${b.severity}</span></td>
+          <td class="small">${b.reason}</td>
+          <td><span class="badge-soc ${b.status === 'BLOCKED' ? 'badge-blocked' : 'badge-normal'}">${b.status}</span></td>
+          <td class="mono small text-secondary">${b.blocked_at}</td>
+          <td class="mono small text-secondary">${b.unblocked_at || '—'}</td>
+          <td>${b.status === 'BLOCKED' ? `<button class="btn btn-outline-success btn-sm unblock-ip-btn" data-ip="${b.ip_address}">Unblock</button>` : '<span class="text-muted small">Released</span>'}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const blockBtn = e.target.closest('.block-ip-btn');
+    if (blockBtn) {
+      const ip = blockBtn.dataset.ip;
+      const sev = blockBtn.dataset.sev || 'HIGH';
+      const pps = parseFloat(blockBtn.dataset.pps || '0');
+      const res = await fetch('/api/prevention/block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip_address: ip, severity: sev, packet_rate: pps, reason: 'SOC Simulated Mitigation' }),
+      });
+      const json = await res.json();
+      if (json.status === 'ok') {
+        showToast(`Simulated block applied for ${ip}.`, 'warning');
+        await refreshPrevention();
+      } else {
+        showToast(json.error || 'Block failed.', 'error');
+      }
+      return;
+    }
+
+    const unblockBtn = e.target.closest('.unblock-ip-btn');
+    if (unblockBtn) {
+      const ip = unblockBtn.dataset.ip;
+      const res = await fetch('/api/prevention/unblock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip_address: ip }),
+      });
+      const json = await res.json();
+      if (json.status === 'ok') {
+        showToast(`Simulated unblock applied for ${ip}.`, 'success');
+        await refreshPrevention();
+      } else {
+        showToast(json.error || 'Unblock failed.', 'error');
+      }
+    }
+  });
+
+  document.getElementById('manualBlockForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ip = document.getElementById('manualBlockIp').value.trim();
+    const sev = document.getElementById('manualBlockSev').value;
+    const reason = document.getElementById('manualBlockReason').value.trim();
+    const res = await fetch('/api/prevention/block', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip_address: ip, severity: sev, reason: reason }),
+    });
+    const json = await res.json();
+    if (json.status === 'ok') {
+      showToast(`Simulated block applied for ${ip}.`, 'warning');
+      document.getElementById('manualBlockIp').value = '';
+      await refreshPrevention();
+    } else {
+      showToast(json.error || 'Invalid IP address.', 'error');
+    }
+  });
+})();
+</script>
+{% endblock %}

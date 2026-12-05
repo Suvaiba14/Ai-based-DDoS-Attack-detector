@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block page_title %}Model Performance{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1 text-white"><i class="bi bi-bar-chart-line-fill text-info me-2"></i>Machine Learning Model Performance</h2>
+    <p class="text-secondary small mb-0">
+      All metrics come strictly from held-out test-set evaluation (zero data leakage).
+      Dataset: <strong class="text-info">{{ metrics.get('dataset_file', 'N/A') }}</strong>
+      {% if metrics.get('is_synthetic_demo') %}
+        <span class="badge-soc badge-warn ms-2">Synthetic Demonstration Dataset</span>
+      {% endif %}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <button id="retrainDefaultBtn" class="btn btn-neon btn-sm">
+      <i class="bi bi-arrow-repeat me-1"></i> Retrain Models on Dataset
+    </button>
+  </div>
+</div>
+
+<!-- Model Summary Cards -->
+<div class="row g-3 mb-4" id="modelCardsRow">
+  {% for m in metrics.get('models', []) %}
+  {% set is_best = (m.name == metrics.get('best_model_name')) %}
+  <div class="col-lg-4">
+    <div class="kpi-card {% if is_best %}accent-blue{% else %}accent-green{% endif %}">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0 text-white">{{ m.name }}</h5>
+        {% if is_best %}
+          <span class="badge-soc badge-info"><i class="bi bi-trophy-fill"></i> Selected Best</span>
+        {% else %}
+          <span class="badge-soc badge-none">Evaluated</span>
+        {% endif %}
+      </div>
+      <div class="row g-2 mt-2 small">
+        <div class="col-6">
+          <div class="text-secondary">Accuracy</div>
+          <div class="mono fw-bold fs-5 text-info">{{ (m.accuracy * 100) | round(2) }}%</div>
+        </div>
+        <div class="col-6">
+          <div class="text-secondary">Precision</div>
+          <div class="mono fw-bold fs-5 text-success">{{ (m.precision * 100) | round(2) }}%</div>
+        </div>
+        <div class="col-6">
+          <div class="text-secondary">Recall</div>
+          <div class="mono fw-bold fs-5 text-warning">{{ (m.recall * 100) | round(2) }}%</div>
+        </div>
+        <div class="col-6">
+          <div class="text-secondary">F1-Score</div>
+          <div class="mono fw-bold fs-5 text-white">{{ (m.f1_score * 100) | round(2) }}%</div>
+        </div>
+      </div>
+      <div class="kpi-sub mt-2 mono">
+        Train time: {{ m.training_time_ms }} ms • ROC-AUC: {{ (m.roc_auc * 100) | round(2) if m.roc_auc is not none else 'N/A' }}%
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- 4 Metric Comparison Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-check2-all"></i> Accuracy Comparison (%)</h3>
+      </div>
+      <div id="accChart" class="chart-box" style="min-height:260px;"></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-bullseye"></i> Precision Comparison (%)</h3>
+      </div>
+      <div id="precChart" class="chart-box" style="min-height:260px;"></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-search"></i> Recall Comparison (%)</h3>
+      </div>
+      <div id="recChart" class="chart-box" style="min-height:260px;"></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-award"></i> F1-Score Comparison (%)</h3>
+      </div>
+      <div id="f1Chart" class="chart-box" style="min-height:260px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Confusion Matrix & Feature Importance -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-grid-3x3"></i> Confusion Matrix</h3>
+        <select id="cmModelSelect" class="form-select form-select-sm w-auto">
+          {% for m in metrics.get('models', []) %}
+          <option value="{{ loop.index0 }}" {% if m.name == metrics.get('best_model_name') %}selected{% endif %}>{{ m.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div id="cmHeatmap" class="chart-box" style="min-height:290px;"></div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-diagram-3"></i> Top Selected Feature Importances ({{ metrics.get('best_model_name', '') }})</h3>
+      </div>
+      <div id="featImportanceChart" class="chart-box" style="min-height:290px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Dynamic Model Selection Rationale & Preprocessing Report -->
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-lightbulb-fill text-warning"></i> Model Selection Analysis</h3>
+      </div>
+      <div id="selectionExplanation" class="small text-secondary" style="line-height:1.7;">
+        {% set best_name = metrics.get('best_model_name', '') %}
+        {% set best_m = metrics.get('best_model_metrics', {}) %}
+        {% if best_name == 'Random Forest' %}
+          <p class="text-light mb-2">
+            <strong>Why Random Forest was selected as the best model:</strong>
+            Based on actual test-set evaluation ({{ metrics.get('test_samples', 0) }} held-out flows),
+            <strong class="text-info">Random Forest</strong> achieved the highest composite performance
+            (F1-Score: <span class="mono text-info">{{ (best_m.f1_score * 100) | round(2) }}%</span>,
+            Accuracy: <span class="mono text-success">{{ (best_m.accuracy * 100) | round(2) }}%</span>,
+            Precision: <span class="mono">{{ (best_m.precision * 100) | round(2) }}%</span>,
+            Recall: <span class="mono">{{ (best_m.recall * 100) | round(2) }}%</span>).
+          </p>
+          <ul class="mb-0">
+            <li><strong>Ensemble Variance Reduction:</strong> By aggregating 120 decorrelated decision trees via bagging, Random Forest avoids single-tree overfitting on noisy traffic spikes.</li>
+            <li><strong>Non-Linear Boundary Handling:</strong> Network DDoS flows combine high packet rates, short inter-arrival times, and abnormal TCP flag ratios that linear models like Logistic Regression cannot separate cleanly when bursty benign traffic overlaps.</li>
+            <li><strong>Robustness to Outliers:</strong> Tree-based splits handle extreme `Flow Bytes/s` and `Flow Packets/s` magnitudes reliably.</li>
+          </ul>
+        {% elif best_name %}
+          <p class="text-light mb-0">
+            <strong>Dynamic Evaluation Winner — {{ best_name }}:</strong>
+            On the current dataset evaluation, <strong class="text-info">{{ best_name }}</strong> achieved the highest F1-Score
+            (<span class="mono">{{ (best_m.f1_score * 100) | round(2) }}%</span>) and Accuracy
+            (<span class="mono">{{ (best_m.accuracy * 100) | round(2) }}%</span>), so the system automatically selected it over the other candidates.
+          </p>
+        {% else %}
+          <p class="mb-0">Run <code>python train_model.py</code> to evaluate models and generate metrics.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-funnel-fill"></i> Leak-Free Preprocessing Log</h3>
+      </div>
+      {% set cs = metrics.get('cleaning_summary', {}) %}
+      <ul class="list-unstyled small mb-0 text-secondary">
+        <li class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+          <span>Initial Dataset Rows</span><span class="mono text-light">{{ cs.get('initial_rows', 0) }}</span>
+        </li>
+        <li class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+          <span>Duplicates Removed</span><span class="mono text-warning">{{ cs.get('duplicates_removed', 0) }}</span>
+        </li>
+        <li class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+          <span>Infinite Values Replaced</span><span class="mono text-warning">{{ cs.get('inf_replaced', 0) }}</span>
+        </li>
+        <li class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+          <span>Missing Values Imputed (Post-Split)</span><span class="mono text-info">{{ cs.get('missing_values_found', 0) }}</span>
+        </li>
+        <li class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+          <span>Train / Test Split</span><span class="mono text-light">{{ metrics.get('train_samples', 0) }} / {{ metrics.get('test_samples', 0) }}</span>
+        </li>
+        <li class="d-flex justify-content-between py-1">
+          <span>SelectKBest Features Kept</span><span class="mono text-success">{{ metrics.get('selected_features', []) | length }} / {{ metrics.get('all_features', []) | length }}</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const metrics = {{ metrics | tojson }};
+  if (!metrics || !metrics.models) return;
+
+  const models = metrics.models;
+  const names = models.map(m => m.name);
+  const baseLayout = {
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(10,17,34,0.65)',
+    font: { color: '#cbd5e1', family: 'Inter, sans-serif', size: 12 },
+    margin: { t: 20, r: 16, b: 40, l: 48 },
+    yaxis: { range: [0, 108], gridcolor: 'rgba(148,163,184,0.1)' },
+    xaxis: { gridcolor: 'rgba(148,163,184,0.08)' },
+  };
+
+  function barChart(id, values, color) {
+    const pct = values.map(v => +(v * 100).toFixed(2));
+    Plotly.newPlot(id, [{
+      x: names,
+      y: pct,
+      type: 'bar',
+      marker: { color: color, line: { width: 1, color: 'rgba(255,255,255,0.2)' } },
+      text: pct.map(v => v + '%'),
+      textposition: 'auto',
+    }], baseLayout, { responsive: true, displayModeBar: false });
+  }
+
+  barChart('accChart', models.map(m => m.accuracy), '#00d4ff');
+  barChart('precChart', models.map(m => m.precision), '#10b981');
+  barChart('recChart', models.map(m => m.recall), '#f59e0b');
+  barChart('f1Chart', models.map(m => m.f1_score), '#a855f7');
+
+  function renderConfusionMatrix(idx) {
+    const m = models[idx] || models[0];
+    const cm = m.confusion_matrix;
+    Plotly.newPlot('cmHeatmap', [{
+      z: cm,
+      x: ['Predicted NORMAL', 'Predicted DDoS'],
+      y: ['Actual NORMAL', 'Actual DDoS'],
+      type: 'heatmap',
+      colorscale: [[0, '#0c1528'], [1, '#00b4d8']],
+      showscale: false,
+      text: cm.map(row => row.map(v => String(v))),
+      texttemplate: '%{text}',
+      textfont: { size: 18, color: '#ffffff' },
+    }], {
+      ...baseLayout,
+      margin: { t: 20, r: 20, b: 48, l: 110 },
+      yaxis: { autorange: 'reversed' },
+    }, { responsive: true, displayModeBar: false });
+  }
+
+  const cmSelect = document.getElementById('cmModelSelect');
+  renderConfusionMatrix(parseInt(cmSelect.value || '0', 10));
+  cmSelect.addEventListener('change', () => renderConfusionMatrix(parseInt(cmSelect.value, 10)));
+
+  // Feature Importance
+  const bestModel = metrics.best_model_metrics || models[0];
+  const imps = (bestModel.feature_importances || []).slice(0, 12).reverse();
+  Plotly.newPlot('featImportanceChart', [{
+    x: imps.map(i => +(i.importance * 100).toFixed(2)),
+    y: imps.map(i => i.feature),
+    type: 'bar',
+    orientation: 'h',
+    marker: { color: '#00d4ff' },
+    text: imps.map(i => (i.importance * 100).toFixed(1) + '%'),
+    textposition: 'auto',
+  }], {
+    ...baseLayout,
+    margin: { t: 16, r: 26, b: 36, l: 175 },
+    xaxis: { title: 'Relative Importance (%)', gridcolor: 'rgba(148,163,184,0.1)' },
+    yaxis: { gridcolor: 'rgba(148,163,184,0.05)' },
+  }, { responsive: true, displayModeBar: false });
+
+  // Retrain button
+  const retrainBtn = document.getElementById('retrainDefaultBtn');
+  retrainBtn.addEventListener('click', async () => {
+    retrainBtn.disabled = true;
+    retrainBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Training...';
+    try {
+      const resp = await fetch('/api/performance/retrain', { method: 'POST' });
+      const data = await resp.json();
+      if (data.status === 'ok') {
+        showToast(`Models retrained! Best: ${data.metrics.best_model_name}`, 'success');
+        setTimeout(() => window.location.reload(), 900);
+      } else {
+        showToast(data.error || 'Retraining failed.', 'error');
+      }
+    } catch (err) {
+      showToast('Error retraining models.', 'error');
+    } finally {
+      retrainBtn.disabled = false;
+      retrainBtn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Retrain Models on Dataset';
+    }
+  });
+})();
+</script>
+{% endblock %}

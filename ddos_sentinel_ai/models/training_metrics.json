@@ -1,0 +1,411 @@
+{
+  "trained_at": "2026-12-05 16:07:35",
+  "dataset_file": "sample_dataset.csv",
+  "dataset_type": "Synthetic Demonstration Dataset (CIC-IDS2017 / CIC-DDoS2019 Schema)",
+  "is_synthetic_demo": true,
+  "test_size": 0.2,
+  "train_samples": 2000,
+  "test_samples": 500,
+  "cleaning_summary": {
+    "initial_rows": 2525,
+    "duplicates_removed": 25,
+    "inf_replaced": 15,
+    "missing_values_found": 50,
+    "cleaned_rows": 2500,
+    "normal_count": 1350,
+    "attack_count": 1150
+  },
+  "all_features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "SYN Flag Count",
+    "ACK Flag Count",
+    "Average Packet Size",
+    "Init_Win_bytes_forward"
+  ],
+  "selected_features": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "SYN Flag Count",
+    "ACK Flag Count",
+    "Init_Win_bytes_forward"
+  ],
+  "feature_scores": [
+    {
+      "feature": "Total Fwd Packets",
+      "score": 1794.9174,
+      "selected": true
+    },
+    {
+      "feature": "Init_Win_bytes_forward",
+      "score": 1441.5602,
+      "selected": true
+    },
+    {
+      "feature": "Flow Duration",
+      "score": 1057.4381,
+      "selected": true
+    },
+    {
+      "feature": "Total Backward Packets",
+      "score": 739.5934,
+      "selected": true
+    },
+    {
+      "feature": "Total Length of Bwd Packets",
+      "score": 724.8496,
+      "selected": true
+    },
+    {
+      "feature": "Total Length of Fwd Packets",
+      "score": 480.2979,
+      "selected": true
+    },
+    {
+      "feature": "SYN Flag Count",
+      "score": 383.7002,
+      "selected": true
+    },
+    {
+      "feature": "Flow IAT Mean",
+      "score": 302.08,
+      "selected": true
+    },
+    {
+      "feature": "Flow IAT Std",
+      "score": 287.1413,
+      "selected": true
+    },
+    {
+      "feature": "ACK Flag Count",
+      "score": 248.5537,
+      "selected": true
+    },
+    {
+      "feature": "Flow Packets/s",
+      "score": 240.7347,
+      "selected": true
+    },
+    {
+      "feature": "Destination Port",
+      "score": 103.788,
+      "selected": true
+    },
+    {
+      "feature": "Flow Bytes/s",
+      "score": 80.0027,
+      "selected": false
+    },
+    {
+      "feature": "Average Packet Size",
+      "score": 76.9226,
+      "selected": false
+    },
+    {
+      "feature": "Fwd Packet Length Max",
+      "score": 60.5907,
+      "selected": false
+    },
+    {
+      "feature": "Fwd Packet Length Mean",
+      "score": 0.5159,
+      "selected": false
+    }
+  ],
+  "best_model_name": "Random Forest",
+  "best_model_metrics": {
+    "name": "Random Forest",
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        270,
+        0
+      ],
+      [
+        0,
+        230
+      ]
+    ],
+    "training_time_ms": 171.37,
+    "feature_importances": [
+      {
+        "feature": "Total Length of Bwd Packets",
+        "importance": 0.2551
+      },
+      {
+        "feature": "Flow IAT Std",
+        "importance": 0.1473
+      },
+      {
+        "feature": "Flow Duration",
+        "importance": 0.1353
+      },
+      {
+        "feature": "SYN Flag Count",
+        "importance": 0.1079
+      },
+      {
+        "feature": "Init_Win_bytes_forward",
+        "importance": 0.0872
+      },
+      {
+        "feature": "Total Fwd Packets",
+        "importance": 0.087
+      },
+      {
+        "feature": "Flow IAT Mean",
+        "importance": 0.0504
+      },
+      {
+        "feature": "Total Backward Packets",
+        "importance": 0.0467
+      },
+      {
+        "feature": "ACK Flag Count",
+        "importance": 0.0324
+      },
+      {
+        "feature": "Flow Packets/s",
+        "importance": 0.0321
+      },
+      {
+        "feature": "Total Length of Fwd Packets",
+        "importance": 0.0176
+      },
+      {
+        "feature": "Destination Port",
+        "importance": 0.001
+      }
+    ]
+  },
+  "models": [
+    {
+      "name": "Random Forest",
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          270,
+          0
+        ],
+        [
+          0,
+          230
+        ]
+      ],
+      "training_time_ms": 171.37,
+      "feature_importances": [
+        {
+          "feature": "Total Length of Bwd Packets",
+          "importance": 0.2551
+        },
+        {
+          "feature": "Flow IAT Std",
+          "importance": 0.1473
+        },
+        {
+          "feature": "Flow Duration",
+          "importance": 0.1353
+        },
+        {
+          "feature": "SYN Flag Count",
+          "importance": 0.1079
+        },
+        {
+          "feature": "Init_Win_bytes_forward",
+          "importance": 0.0872
+        },
+        {
+          "feature": "Total Fwd Packets",
+          "importance": 0.087
+        },
+        {
+          "feature": "Flow IAT Mean",
+          "importance": 0.0504
+        },
+        {
+          "feature": "Total Backward Packets",
+          "importance": 0.0467
+        },
+        {
+          "feature": "ACK Flag Count",
+          "importance": 0.0324
+        },
+        {
+          "feature": "Flow Packets/s",
+          "importance": 0.0321
+        },
+        {
+          "feature": "Total Length of Fwd Packets",
+          "importance": 0.0176
+        },
+        {
+          "feature": "Destination Port",
+          "importance": 0.001
+        }
+      ]
+    },
+    {
+      "name": "Decision Tree",
+      "accuracy": 0.996,
+      "precision": 0.9914,
+      "recall": 1.0,
+      "f1_score": 0.9957,
+      "roc_auc": 0.9981,
+      "confusion_matrix": [
+        [
+          268,
+          2
+        ],
+        [
+          0,
+          230
+        ]
+      ],
+      "training_time_ms": 6.63,
+      "feature_importances": [
+        {
+          "feature": "Total Length of Bwd Packets",
+          "importance": 0.6609
+        },
+        {
+          "feature": "Total Fwd Packets",
+          "importance": 0.2352
+        },
+        {
+          "feature": "Init_Win_bytes_forward",
+          "importance": 0.0857
+        },
+        {
+          "feature": "SYN Flag Count",
+          "importance": 0.0102
+        },
+        {
+          "feature": "Total Backward Packets",
+          "importance": 0.004
+        },
+        {
+          "feature": "ACK Flag Count",
+          "importance": 0.002
+        },
+        {
+          "feature": "Flow Duration",
+          "importance": 0.002
+        },
+        {
+          "feature": "Destination Port",
+          "importance": 0.0
+        },
+        {
+          "feature": "Total Length of Fwd Packets",
+          "importance": 0.0
+        },
+        {
+          "feature": "Flow Packets/s",
+          "importance": 0.0
+        },
+        {
+          "feature": "Flow IAT Mean",
+          "importance": 0.0
+        },
+        {
+          "feature": "Flow IAT Std",
+          "importance": 0.0
+        }
+      ]
+    },
+    {
+      "name": "Logistic Regression",
+      "accuracy": 0.996,
+      "precision": 1.0,
+      "recall": 0.9913,
+      "f1_score": 0.9956,
+      "roc_auc": 1.0,
+      "confusion_matrix": [
+        [
+          270,
+          0
+        ],
+        [
+          2,
+          228
+        ]
+      ],
+      "training_time_ms": 4.28,
+      "feature_importances": [
+        {
+          "feature": "Total Length of Bwd Packets",
+          "importance": 0.1903
+        },
+        {
+          "feature": "Total Fwd Packets",
+          "importance": 0.1614
+        },
+        {
+          "feature": "Flow IAT Std",
+          "importance": 0.1445
+        },
+        {
+          "feature": "Init_Win_bytes_forward",
+          "importance": 0.1384
+        },
+        {
+          "feature": "Flow IAT Mean",
+          "importance": 0.1032
+        },
+        {
+          "feature": "Total Backward Packets",
+          "importance": 0.0907
+        },
+        {
+          "feature": "ACK Flag Count",
+          "importance": 0.05
+        },
+        {
+          "feature": "Flow Duration",
+          "importance": 0.0389
+        },
+        {
+          "feature": "SYN Flag Count",
+          "importance": 0.0379
+        },
+        {
+          "feature": "Flow Packets/s",
+          "importance": 0.0189
+        },
+        {
+          "feature": "Total Length of Fwd Packets",
+          "importance": 0.0137
+        },
+        {
+          "feature": "Destination Port",
+          "importance": 0.0122
+        }
+      ]
+    }
+  ]
+}

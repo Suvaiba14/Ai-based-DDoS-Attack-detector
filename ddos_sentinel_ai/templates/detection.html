@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+{% block page_title %}AI Attack Detection{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1 text-white"><i class="bi bi-cpu-fill text-info me-2"></i>AI-Based DDoS Detection Engine</h2>
+    <p class="text-secondary small mb-0">
+      Active Classifier: <strong class="text-info">{{ model_name }}</strong> •
+      Expects {{ selected_features|length }} selected CIC flow features (missing optional IP/Protocol fields are displayed as <code>N/A</code>).
+    </p>
+  </div>
+  <a href="/api/detect/sample-csv" class="btn btn-outline-neon btn-sm">
+    <i class="bi bi-download me-1"></i> Download Sample CSV
+  </a>
+</div>
+
+<ul class="nav nav-pills mb-4 gap-2" id="detectTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="btn btn-neon btn-sm active" id="csv-tab" data-bs-toggle="pill" data-bs-target="#csvPane" type="button">
+      <i class="bi bi-filetype-csv me-1"></i> CSV Batch Upload &amp; Analysis
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="btn btn-outline-neon btn-sm" id="manual-tab" data-bs-toggle="pill" data-bs-target="#manualPane" type="button">
+      <i class="bi bi-sliders2 me-1"></i> Single Flow Live Inspector
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content">
+  <!-- TAB 1: CSV UPLOAD -->
+  <div class="tab-pane fade show active" id="csvPane">
+    <div class="row g-3 mb-4">
+      <div class="col-lg-5">
+        <div class="soc-card h-100">
+          <div class="soc-card-header">
+            <h3 class="soc-card-title"><i class="bi bi-cloud-upload"></i> Upload Network Traffic CSV</h3>
+          </div>
+
+          <div class="upload-dropzone mb-3" id="csvDropzone">
+            <i class="bi bi-file-earmark-spreadsheet fs-1 text-info d-block mb-2"></i>
+            <div class="fw-semibold text-white">Drop your CIC-IDS2017 / CIC-DDoS2019 CSV here</div>
+            <div class="small text-secondary mt-1" id="selectedFileName">or click to browse local CSV file (max 32 MB)</div>
+            <input type="file" id="csvFileInput" accept=".csv" class="d-none" />
+          </div>
+
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-6">
+              <label class="form-label" for="maxRowsSelect">Max Rows to Analyze</label>
+              <select id="maxRowsSelect" class="form-select form-select-sm">
+                <option value="100">100 rows</option>
+                <option value="250" selected>250 rows</option>
+                <option value="500">500 rows</option>
+                <option value="1500">1500 rows</option>
+                <option value="5000">5000 rows</option>
+              </select>
+            </div>
+            <div class="col-6 d-grid">
+              <button id="analyzeCsvBtn" class="btn btn-neon">
+                <i class="bi bi-search me-1"></i> Analyze Traffic
+              </button>
+            </div>
+          </div>
+
+          <div class="d-grid">
+            <button id="analyzeSampleBtn" class="btn btn-outline-neon btn-sm">
+              <i class="bi bi-lightning-fill me-1"></i> Analyze Built-in Sample Dataset
+            </button>
+          </div>
+
+          <div id="csvErrorBox" class="alert alert-danger mt-3 d-none small mb-0"></div>
+        </div>
+      </div>
+
+      <!-- Dataset Preview -->
+      <div class="col-lg-7">
+        <div class="soc-card h-100">
+          <div class="soc-card-header">
+            <h3 class="soc-card-title"><i class="bi bi-table"></i> Dataset Preview &amp; Schema Info</h3>
+            <span class="badge-soc badge-info" id="previewBadge">Awaiting CSV</span>
+          </div>
+          <div class="small text-secondary mb-2">
+            <strong>Required Selected Features ({{ selected_features|length }}):</strong>
+            <span class="mono text-info">{{ selected_features | join(', ') }}</span>
+          </div>
+          <div class="table-responsive" style="max-height: 255px;">
+            <table class="soc-table" id="csvPreviewTable">
+              <thead>
+                <tr><th>Upload or select a CSV file to preview columns and sample rows.</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prediction Results Section -->
+    <div id="csvResultsSection" class="d-none">
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="kpi-card accent-blue">
+            <div class="kpi-label">Flows Analyzed</div>
+            <div class="kpi-value mono" id="resTotal">0</div>
+            <div class="kpi-sub" id="resCleanInfo">Imputed: 0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="kpi-card accent-green">
+            <div class="kpi-label">Normal Traffic Count</div>
+            <div class="kpi-value mono text-success" id="resNormal">0</div>
+            <div class="kpi-sub">Classified BENIGN</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="kpi-card accent-red">
+            <div class="kpi-label">DDoS Attack Count</div>
+            <div class="kpi-value mono text-danger" id="resAttacks">0</div>
+            <div class="kpi-sub">Highest: <span id="resHighestSev">NONE</span></div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="kpi-card accent-orange">
+            <div class="kpi-label">Avg Model Confidence</div>
+            <div class="kpi-value mono text-info" id="resConfidence">0%</div>
+            <div class="kpi-sub">Engine: {{ model_name }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="soc-card">
+        <div class="soc-card-header">
+          <h3 class="soc-card-title"><i class="bi bi-shield-exclamation"></i> Classification &amp; Severity Results</h3>
+          <a href="/api/detect/download-latest" id="downloadResultsBtn" class="btn btn-neon btn-sm">
+            <i class="bi bi-download me-1"></i> Download Results CSV
+          </a>
+        </div>
+        <div class="table-responsive" style="max-height: 460px;">
+          <table class="soc-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Source IP</th>
+                <th>Destination IP</th>
+                <th>Protocol</th>
+                <th>Packet Rate</th>
+                <th>Flow Duration</th>
+                <th>Avg Pkt Len</th>
+                <th>Timestamp</th>
+                <th>Prediction</th>
+                <th>Confidence</th>
+                <th>Severity</th>
+                <th>Vector</th>
+              </tr>
+            </thead>
+            <tbody id="csvResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: MANUAL SINGLE FLOW INSPECTOR -->
+  <div class="tab-pane fade" id="manualPane">
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="soc-card">
+          <div class="soc-card-header">
+            <h3 class="soc-card-title"><i class="bi bi-terminal"></i> Single Traffic Flow Feature Input</h3>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-outline-success btn-sm" id="presetNormalBtn">Load Normal Preset</button>
+              <button type="button" class="btn btn-outline-danger btn-sm" id="presetSynBtn">Load SYN Flood Preset</button>
+              <button type="button" class="btn btn-outline-warning btn-sm" id="presetUdpBtn">Load UDP Flood Preset</button>
+            </div>
+          </div>
+          <form id="manualPredictForm" class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Source IP (Optional)</label>
+              <input type="text" class="form-control" name="Source IP" placeholder="e.g. 45.155.205.94" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Destination IP (Optional)</label>
+              <input type="text" class="form-control" name="Destination IP" placeholder="e.g. 10.0.1.10" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Protocol (Optional)</label>
+              <select class="form-select" name="Protocol">
+                <option value="">Not Provided</option>
+                <option value="TCP">TCP</option>
+                <option value="UDP">UDP</option>
+                <option value="HTTP">HTTP</option>
+                <option value="HTTPS">HTTPS</option>
+              </select>
+            </div>
+            {% for feat in canonical_features %}
+            <div class="col-md-4">
+              <label class="form-label">{{ feat }}</label>
+              <input type="number" step="any" class="form-control mono" name="{{ feat }}" required value="0" />
+            </div>
+            {% endfor %}
+            <div class="col-12 d-flex justify-content-end">
+              <button type="submit" class="btn btn-neon px-4">
+                <i class="bi bi-cpu me-1"></i> Run AI Prediction
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="soc-card h-100">
+          <div class="soc-card-header">
+            <h3 class="soc-card-title"><i class="bi bi-radar"></i> AI Decision Output</h3>
+          </div>
+          <div id="manualResultBox" class="text-center py-5 text-secondary">
+            Submit flow features or choose a preset to inspect real-time ML classification &amp; severity.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const dropzone = document.getElementById('csvDropzone');
+  const fileInput = document.getElementById('csvFileInput');
+  const selectedLabel = document.getElementById('selectedFileName');
+  const errorBox = document.getElementById('csvErrorBox');
+  let selectedFile = null;
+
+  // Toggle tab button styling cleanly
+  document.querySelectorAll('#detectTabs button').forEach(btn => {
+    btn.addEventListener('shown.bs.tab', () => {
+      document.querySelectorAll('#detectTabs button').forEach(b => {
+        b.classList.remove('btn-neon');
+        b.classList.add('btn-outline-neon');
+      });
+      btn.classList.remove('btn-outline-neon');
+      btn.classList.add('btn-neon');
+    });
+  });
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) {
+      handleFileSelected(e.dataTransfer.files[0]);
+    }
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+      handleFileSelected(fileInput.files[0]);
+    }
+  });
+
+  function handleFileSelected(file) {
+    selectedFile = file;
+    selectedLabel.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    errorBox.classList.add('d-none');
+
+    // Client-side quick preview of first 8 lines
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const lines = (ev.target.result || '').split(/\r?\n/).filter(l => l.trim().length > 0).slice(0, 9);
+      if (lines.length === 0) return;
+      const cols = lines[0].split(',').map(c => c.trim()).slice(0, 12);
+      const rows = lines.slice(1).map(l => {
+        const vals = l.split(',');
+        const obj = {};
+        cols.forEach((c, i) => obj[c] = (vals[i] || '').trim());
+        return obj;
+      });
+      renderPreview(cols, rows, file.name);
+    };
+    reader.readAsText(file.slice(0, 32768));
+  }
+
+  function renderPreview(cols, rows, label) {
+    document.getElementById('previewBadge').textContent = label;
+    const table = document.getElementById('csvPreviewTable');
+    table.querySelector('thead').innerHTML = `<tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
+    table.querySelector('tbody').innerHTML = rows.map(r =>
+      `<tr>${cols.map(c => `<td class="mono small">${r[c] ?? ''}</td>`).join('')}</tr>`
+    ).join('');
+  }
+
+  async function runCsvDetection(useSample) {
+    errorBox.classList.add('d-none');
+    const formData = new FormData();
+    formData.append('max_rows', document.getElementById('maxRowsSelect').value);
+    if (useSample) {
+      formData.append('use_sample', 'true');
+    } else {
+      if (!selectedFile) {
+        errorBox.textContent = 'Please select a CSV file first or click "Analyze Built-in Sample Dataset".';
+        errorBox.classList.remove('d-none');
+        return;
+      }
+      formData.append('file', selectedFile);
+    }
+
+    const btn = useSample ? document.getElementById('analyzeSampleBtn') : document.getElementById('analyzeCsvBtn');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Running ML Model...';
+
+    try {
+      const resp = await fetch('/api/detect/csv', { method: 'POST', body: formData });
+      const data = await resp.json();
+      if (data.status !== 'ok') {
+        errorBox.textContent = data.error || 'CSV validation failed.';
+        errorBox.classList.remove('d-none');
+        showToast(data.error || 'CSV analysis failed.', 'error');
+        return;
+      }
+
+      renderPreview(data.preview_columns, data.preview_rows, data.filename);
+
+      const r = data.result;
+      document.getElementById('csvResultsSection').classList.remove('d-none');
+      document.getElementById('resTotal').textContent = r.total_records;
+      document.getElementById('resNormal').textContent = r.normal_count;
+      document.getElementById('resAttacks').textContent = r.attack_count;
+      document.getElementById('resHighestSev').textContent = r.highest_severity;
+      document.getElementById('resConfidence').textContent = r.avg_confidence !== null ? `${r.avg_confidence}%` : 'N/A';
+      document.getElementById('resCleanInfo').textContent =
+        `Imputed NaN: ${r.preprocessing_stats.missing_imputed} • Inf fixed: ${r.preprocessing_stats.inf_replaced}`;
+
+      const tbody = document.getElementById('csvResultsBody');
+      tbody.innerHTML = r.records.map(row => {
+        const isAtk = row.prediction === 'DDoS ATTACK';
+        return `
+          <tr>
+            <td class="mono text-secondary">${row.row_index}</td>
+            <td class="mono">${row.source_ip}</td>
+            <td class="mono text-secondary">${row.destination_ip}</td>
+            <td>${row.protocol}</td>
+            <td class="mono">${row.packet_rate !== null ? row.packet_rate + ' pps' : 'N/A'}</td>
+            <td class="mono">${row.flow_duration !== null ? row.flow_duration + ' µs' : 'N/A'}</td>
+            <td class="mono">${row.packet_length !== null ? row.packet_length + ' B' : 'N/A'}</td>
+            <td class="mono small text-secondary">${row.timestamp}</td>
+            <td><span class="badge-soc ${isAtk ? 'badge-attack' : 'badge-normal'}">${row.prediction}</span></td>
+            <td class="mono">${row.confidence !== null ? row.confidence + '%' : 'N/A'}</td>
+            <td><span class="badge-soc badge-${row.severity.toLowerCase()}">${row.severity}</span></td>
+            <td>${row.attack_type}</td>
+          </tr>
+        `;
+      }).join('');
+
+      showToast(`Detection complete: ${r.normal_count} Normal, ${r.attack_count} DDoS Attacks.`, r.attack_count > 0 ? 'warning' : 'success');
+    } catch (err) {
+      errorBox.textContent = 'Unexpected server error while analyzing CSV.';
+      errorBox.classList.remove('d-none');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+
+  document.getElementById('analyzeCsvBtn').addEventListener('click', () => runCsvDetection(false));
+  document.getElementById('analyzeSampleBtn').addEventListener('click', () => runCsvDetection(true));
+
+  // Manual Inspector Presets
+  const presets = {
+    normal: {
+      'Source IP': '192.168.1.45', 'Destination IP': '10.0.1.10', 'Protocol': 'HTTPS',
+      'Destination Port': 443, 'Flow Duration': 1250000, 'Total Fwd Packets': 18,
+      'Total Backward Packets': 20, 'Total Length of Fwd Packets': 4800,
+      'Total Length of Bwd Packets': 9200, 'Fwd Packet Length Max': 540,
+      'Fwd Packet Length Mean': 266.7, 'Flow Bytes/s': 11200, 'Flow Packets/s': 30.4,
+      'Flow IAT Mean': 33780, 'Flow IAT Std': 18400, 'SYN Flag Count': 1,
+      'ACK Flag Count': 16, 'Average Packet Size': 368.4, 'Init_Win_bytes_forward': 64240
+    },
+    syn: {
+      'Source IP': '45.155.205.94', 'Destination IP': '10.0.1.10', 'Protocol': 'TCP',
+      'Destination Port': 80, 'Flow Duration': 42000, 'Total Fwd Packets': 380,
+      'Total Backward Packets': 1, 'Total Length of Fwd Packets': 22800,
+      'Total Length of Bwd Packets': 60, 'Fwd Packet Length Max': 74,
+      'Fwd Packet Length Mean': 60, 'Flow Bytes/s': 544285, 'Flow Packets/s': 9071,
+      'Flow IAT Mean': 110.5, 'Flow IAT Std': 14.2, 'SYN Flag Count': 340,
+      'ACK Flag Count': 1, 'Average Packet Size': 60, 'Init_Win_bytes_forward': 1024
+    },
+    udp: {
+      'Source IP': '185.220.101.47', 'Destination IP': '10.0.2.15', 'Protocol': 'UDP',
+      'Destination Port': 53, 'Flow Duration': 65000, 'Total Fwd Packets': 260,
+      'Total Backward Packets': 0, 'Total Length of Fwd Packets': 286000,
+      'Total Length of Bwd Packets': 0, 'Fwd Packet Length Max': 1220,
+      'Fwd Packet Length Mean': 1100, 'Flow Bytes/s': 4400000, 'Flow Packets/s': 4000,
+      'Flow IAT Mean': 250, 'Flow IAT Std': 32, 'SYN Flag Count': 0,
+      'ACK Flag Count': 0, 'Average Packet Size': 1100, 'Init_Win_bytes_forward': 0
+    }
+  };
+
+  function applyPreset(key) {
+    const form = document.getElementById('manualPredictForm');
+    const data = presets[key];
+    Object.entries(data).forEach(([k, v]) => {
+      const input = form.querySelector(`[name="${k}"]`);
+      if (input) input.value = v;
+    });
+  }
+
+  document.getElementById('presetNormalBtn').addEventListener('click', () => applyPreset('normal'));
+  document.getElementById('presetSynBtn').addEventListener('click', () => applyPreset('syn'));
+  document.getElementById('presetUdpBtn').addEventListener('click', () => applyPreset('udp'));
+  applyPreset('normal');
+
+  document.getElementById('manualPredictForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const payload = {};
+    formData.forEach((v, k) => payload[k] = v);
+
+    const outBox = document.getElementById('manualResultBox');
+    outBox.innerHTML = '<div class="spinner-border text-info"></div><div class="mt-2 small">Evaluating flow...</div>';
+
+    try {
+      const resp = await fetch('/api/detect/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (data.status !== 'ok') {
+        outBox.innerHTML = `<div class="alert alert-danger small">${data.error}</div>`;
+        return;
+      }
+      const r = data.record;
+      const isAtk = r.prediction === 'DDoS ATTACK';
+      outBox.innerHTML = `
+        <div class="text-start">
+          <div class="p-3 rounded-3 mb-3 text-center" style="background:${isAtk ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'};border:1px solid ${isAtk ? 'rgba(239,68,68,0.4)' : 'rgba(16,185,129,0.4)'};">
+            <div class="small text-secondary text-uppercase">ML Binary Classification</div>
+            <div class="h3 fw-bold mt-1 mb-1 ${isAtk ? 'text-danger' : 'text-success'}">${r.prediction}</div>
+            <div class="mono small">Confidence: ${r.confidence !== null ? r.confidence + '%' : 'N/A'} • Model: ${data.model_used}</div>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-secondary small">Rule-Based Severity</span>
+            <span class="badge-soc badge-${r.severity.toLowerCase()}">${r.severity}</span>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-secondary small">Traffic Pattern</span>
+            <span class="fw-semibold">${r.attack_type}</span>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-secondary small">Source / Dest IP</span>
+            <span class="mono small">${r.source_ip} → ${r.destination_ip}</span>
+          </div>
+          <div class="mb-2 d-flex justify-content-between">
+            <span class="text-secondary small">Packet Rate</span>
+            <span class="mono">${r.packet_rate} pps</span>
+          </div>
+          <div class="p-2 mt-3 rounded-2 small text-secondary" style="background:#091020;">
+            <i class="bi bi-info-circle text-info me-1"></i> ${r.severity_reason}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      outBox.innerHTML = `<div class="alert alert-danger small">Prediction request failed.</div>`;
+    }
+  });
+})();
+</script>
+{% endblock %}

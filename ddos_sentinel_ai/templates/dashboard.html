@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block page_title %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1 text-white"><i class="bi bi-shield-check text-info me-2"></i>SOC Command Overview</h2>
+    <p class="text-secondary small mb-0">
+      Real-time telemetry stored in SQLite and evaluated by the active Scikit-learn classifier
+      {% if metrics.get('is_synthetic_demo') %}
+        <span class="badge-soc badge-info ms-2">Synthetic Demo Dataset Ready</span>
+      {% endif %}
+    </p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button id="quickDemoScanBtn" class="btn btn-neon btn-sm">
+      <i class="bi bi-lightning-charge-fill me-1"></i> Run Sample Dataset Scan
+    </button>
+    <a href="{{ url_for('monitoring_page') }}" class="btn btn-outline-neon btn-sm">
+      <i class="bi bi-activity me-1"></i> Live Monitor
+    </a>
+    <button id="refreshDashboardBtn" class="btn btn-outline-neon btn-sm" title="Refresh Dashboard">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl">
+    <div class="kpi-card accent-blue">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Total Packets Analyzed</div>
+          <div class="kpi-value mono" id="kpiTotalPackets">{{ stats.total_packets }}</div>
+          <div class="kpi-sub">All inspected traffic flows</div>
+        </div>
+        <div class="kpi-icon blue"><i class="bi bi-hdd-network"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl">
+    <div class="kpi-card accent-green">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Normal Traffic Count</div>
+          <div class="kpi-value mono text-success" id="kpiNormalCount">{{ stats.normal_count }}</div>
+          <div class="kpi-sub">Classified BENIGN / SAFE</div>
+        </div>
+        <div class="kpi-icon green"><i class="bi bi-check2-circle"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl">
+    <div class="kpi-card accent-red">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">DDoS Attacks Detected</div>
+          <div class="kpi-value mono text-danger" id="kpiAttackCount">{{ stats.attack_count }}</div>
+          <div class="kpi-sub">Active alerts: <span id="kpiActiveAlerts">{{ stats.active_attacks }}</span></div>
+        </div>
+        <div class="kpi-icon red"><i class="bi bi-exclamation-octagon"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl">
+    <div class="kpi-card accent-orange">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Suspicious IP Addresses</div>
+          <div class="kpi-value mono text-warning" id="kpiSuspiciousIps">{{ stats.suspicious_ips }}</div>
+          <div class="kpi-sub">Sim. Blocked: <span id="kpiBlockedIps">{{ stats.blocked_ips }}</span></div>
+        </div>
+        <div class="kpi-icon orange"><i class="bi bi-globe2"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-12 col-xl">
+    <div class="kpi-card accent-blue">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="kpi-label">Network Security Status</div>
+          <div class="kpi-value fs-4 mt-1" id="kpiSecurityStatus">{{ stats.security_status }}</div>
+          <div class="kpi-sub">Engine: {{ active_model_name }}</div>
+        </div>
+        <div class="kpi-icon blue"><i class="bi bi-shield-fill-exclamation"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row 1 -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-graph-up"></i> Network Traffic Overview (Normal vs Malicious Flows)</h3>
+        <span class="badge-soc badge-info">SQLite Telemetry</span>
+      </div>
+      <div id="trafficOverviewChart" class="chart-box"></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-pie-chart-fill"></i> Normal vs Malicious Ratio</h3>
+      </div>
+      <div id="trafficRatioChart" class="chart-box"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row 2 & System Activity -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-bar-chart-steps"></i> Attack Severity Distribution</h3>
+        <span class="text-secondary small">Rule-based thresholds</span>
+      </div>
+      <div id="severityDistChart" class="chart-box" style="min-height: 270px;"></div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="soc-card h-100">
+      <div class="soc-card-header">
+        <h3 class="soc-card-title"><i class="bi bi-cpu"></i> System Activity &amp; AI Engine Diagnostics</h3>
+        <a href="{{ url_for('performance_page') }}" class="btn btn-outline-neon btn-sm">Full Metrics</a>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-sm-4">
+          <div class="p-3 rounded-3" style="background:#0a1122;border:1px solid rgba(56,189,248,0.12);">
+            <div class="text-secondary small">Selected Model</div>
+            <div class="fw-bold text-info mt-1">{{ metrics.get('best_model_name', 'Not Trained') }}</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="p-3 rounded-3" style="background:#0a1122;border:1px solid rgba(56,189,248,0.12);">
+            <div class="text-secondary small">Evaluated Accuracy</div>
+            <div class="fw-bold text-success mono mt-1">
+              {% if metrics.get('best_model_metrics') %}{{ (metrics.best_model_metrics.accuracy * 100) | round(2) }}%{% else %}N/A{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="p-3 rounded-3" style="background:#0a1122;border:1px solid rgba(56,189,248,0.12);">
+            <div class="text-secondary small">Evaluated F1-Score</div>
+            <div class="fw-bold text-info mono mt-1">
+              {% if metrics.get('best_model_metrics') %}{{ (metrics.best_model_metrics.f1_score * 100) | round(2) }}%{% else %}N/A{% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h6 class="text-secondary text-uppercase small fw-semibold mb-2">Recent Analysis Batches</h6>
+      <div class="table-responsive">
+        <table class="soc-table">
+          <thead>
+            <tr>
+              <th>Source / File</th>
+              <th>Records</th>
+              <th>Attacks</th>
+              <th>Severity</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="recentBatchesBody">
+            {% for b in stats.recent_batches %}
+            <tr>
+              <td class="fw-medium">{{ b.filename }}</td>
+              <td class="mono">{{ b.total_records }}</td>
+              <td class="mono text-danger">{{ b.attack_count }}</td>
+              <td><span class="badge-soc badge-{{ b.highest_severity|lower }}">{{ b.highest_severity }}</span></td>
+              <td class="mono small text-secondary">{{ b.created_at }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="text-center text-secondary py-3">
+                No analysis batches recorded yet. Click <strong>Run Sample Dataset Scan</strong> or upload a CSV in AI Attack Detection.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Attack Alerts -->
+<div class="soc-card">
+  <div class="soc-card-header">
+    <h3 class="soc-card-title"><i class="bi bi-bell-fill text-danger"></i> Recent Attack Alerts</h3>
+    <a href="{{ url_for('history_page') }}" class="btn btn-outline-neon btn-sm">View Full History</a>
+  </div>
+  <div class="table-responsive">
+    <table class="soc-table">
+      <thead>
+        <tr>
+          <th>Detection ID</th>
+          <th>Source IP</th>
+          <th>Protocol</th>
+          <th>Packet Rate</th>
+          <th>Attack Vector</th>
+          <th>Confidence</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody id="recentAlertsBody">
+        {% for a in stats.recent_alerts %}
+        <tr>
+          <td class="mono text-info">{{ a.detection_code }}</td>
+          <td class="mono">{{ a.source_ip }}</td>
+          <td>{{ a.protocol }}</td>
+          <td class="mono">{{ a.packet_rate if a.packet_rate is not none else 'N/A' }} pps</td>
+          <td>{{ a.attack_type }}</td>
+          <td class="mono">{{ a.confidence if a.confidence is not none else 'N/A' }}%</td>
+          <td><span class="badge-soc badge-{{ a.severity|lower }}">{{ a.severity }}</span></td>
+          <td><span class="badge-soc badge-{{ a.status|lower }}">{{ a.status }}</span></td>
+          <td class="mono small text-secondary">{{ a.timestamp }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="text-center text-secondary py-4">
+            No DDoS attacks logged in SQLite yet. Start Live Simulation or analyze traffic CSVs to populate alerts.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.INITIAL_DASHBOARD_STATS = {{ stats | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
